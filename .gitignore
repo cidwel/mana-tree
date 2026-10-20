@@ -1,0 +1,42 @@
+# build outputs
+build/
+build-*/
+out/
+dist/
+*.o
+*.a
+*.so
+*.dll
+*.exe
+*.elf
+*.3dsx
+*.smdh
+*.apk
+*.aab
+*.dex
+.cxx/
+.gradle/
+app/build/
+local.properties
+__pycache__/
+*.pyc
+.pytest_cache/
+# the game and everything made from it: never commit
+*.smc
+*.sfc
+*.rom
+*.sav
+*.srm
+*.state
+*.st[0-9]
+*.bmp
+*.ppm
+som_ui_pack.bin
+som_enemy_sprites.bin
+som_bg.jpg
+# local state and scratch
+.local/
+userdata/
+ssp-out/
+sst_test/
+.claude/
