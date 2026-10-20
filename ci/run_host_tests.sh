@@ -19,7 +19,7 @@ F="-std=c99 -Wall -Wextra -O1 -g -fsanitize=address,undefined"
 gcc $F -Ishared -o "$T/t_comp" shared/test_som_companion.c shared/som_companion.c -lm && "$T/t_comp"
 gcc $F -Ishared -o "$T/t_status" shared/test_status_draw.c shared/som_status_draw.c shared/som_companion.c -lm && "$T/t_status"
 gcc $F -o "$T/t_es" shared/enemysprites/test_som_enemy_sprite.c shared/enemysprites/som_enemy_sprite.c && "$T/t_es"
-gcc $F -Ishared/ux -Ishared -o "$T/t_ux" shared/ux/test_som_ui_draw.c shared/ux/som_ui_draw.c shared/ux/som_ui_state.c shared/ux/som_ui_sel.c shared/ux/som_ui_zone.c shared/som_companion.c -lm && "$T/t_ux"
+(cd shared/ux && gcc $F -I.. -o "$T/t_ux" test_som_ui_draw.c som_ui_draw.c som_ui_state.c som_ui_sel.c som_ui_zone.c ../som_companion.c -lm && "$T/t_ux")   # goldens are read from the working directory
 step "binding tests (PC, and ARM under qemu when available)"; TMPDIR="$T" shared/run_bind_tests.sh
 step "start menu tests";           shared/launcher/run_launcher_tests.sh "$T/launcher"
 step "PC frontend tests (ASan/UBSan, SDL dummy drivers)"; pc/run_pc_tests.sh
