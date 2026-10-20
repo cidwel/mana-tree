@@ -4,6 +4,7 @@
 # generator steps are skipped), SOM_ROM_MAGNO, SOM_ROM_EXTRA.  Needs gcc, python3, SDL2 development files (pc tests), a JDK (Thor key test).
 # Scratch output goes to $MANA_TREE_STATE (default ~/.local/state/mana-tree), never into the repository.
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 R="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 export HOME="${HOME:?}"
 [ -f "$R/libsomrando/include/somrando_api.h" ] || { echo "libsomrando submodule missing: git submodule update --init"; exit 2; }
