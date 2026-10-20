@@ -1,0 +1,41 @@
+# Thor / Android debug APK.  Built WITHOUT an emulator core and without any ROM: the core (Snes9x, non-commercial licence) is never built or
+# bundled here.  Add your own with -PsomCorePath=<libretro .so> when building locally (see docs/companion-platforms-20261017.md).
+name: android-apk
+on:
+  workflow_dispatch:
+  push:
+    tags: ['android-*']
+
+env:
+  UPSTREAM_COMMIT: 1404b7b
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: SDK packages
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Upstream generator sources (build-time resources of libsomrando)
+        run: |
+          git clone https://github.com/Moppu/SecretOfManaRandomizer "$RUNNER_TEMP/upstream"
+          git -C "$RUNNER_TEMP/upstream" checkout "$UPSTREAM_COMMIT"
+          echo "SOM_RANDO_SRC=$RUNNER_TEMP/upstream/SoMRandomizer" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build
+        working-directory: android
+        run: gradle --no-daemon assembleDebug -PsomRandoSrc="$SOM_RANDO_SRC"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mana-tree-thor-debug-apk-no-core
+          path: android/app/build/outputs/apk/debug/*.apk

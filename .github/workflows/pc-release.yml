@@ -1,0 +1,69 @@
+# Portable som-pc releases for Linux and Windows.  No ROM and no emulator core is built or shipped (Snes9x is non-commercial software:
+# the release folder explains how to build the core yourself).
+name: pc-release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['pc-*']
+
+env:
+  UPSTREAM_COMMIT: 1404b7b
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y gcc make pkg-config libsdl2-dev python3
+      - name: Upstream generator sources (build-time resources only)
+        run: |
+          git clone https://github.com/Moppu/SecretOfManaRandomizer "$RUNNER_TEMP/upstream"
+          git -C "$RUNNER_TEMP/upstream" checkout "$UPSTREAM_COMMIT"
+          echo "SOM_RANDO_SRC=$RUNNER_TEMP/upstream/SoMRandomizer" >> "$GITHUB_ENV"
+          echo "SOM_PC_RELEASE=$GITHUB_WORKSPACE/release-out" >> "$GITHUB_ENV"
+      - name: Unit tests
+        run: pc/run_pc_tests.sh
+      - name: Release folder
+        run: pc/package_release.sh --bundle-sdl --version "${GITHUB_REF_NAME:-dev}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: som-pc-linux
+          path: release-out/som-pc-*-linux-x86_64.tar.gz
+
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git zip python
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 mingw-w64-x86_64-pkg-config
+      - name: Upstream generator sources (build-time resources only)
+        run: |
+          git clone https://github.com/Moppu/SecretOfManaRandomizer "$RUNNER_TEMP/upstream"
+          git -C "$RUNNER_TEMP/upstream" checkout "$UPSTREAM_COMMIT"
+          echo "SOM_RANDO_SRC=$(cygpath -u "$RUNNER_TEMP")/upstream/SoMRandomizer" >> "$GITHUB_ENV"
+          echo "SOM_PC_RELEASE=$(cygpath -u "$GITHUB_WORKSPACE")/release-out" >> "$GITHUB_ENV"
+      - name: Release folder
+        env:
+          CC: gcc
+          AR: ar
+          SDL2_PREFIX: /mingw64
+        run: pc/package_release.sh --platform windows --bundle-sdl --version "${GITHUB_REF_NAME:-dev}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: som-pc-windows
+          path: release-out/som-pc-*-windows-x86_64.zip
