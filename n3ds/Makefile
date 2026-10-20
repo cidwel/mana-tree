@@ -61,7 +61,7 @@ $(TARGET).elf: $(OBJ) Makefile
 	$(CC) $(LDFLAGS) $(OBJ) $(LIBS) -o $@
 
 $(TARGET).smdh:
-	$(TOOLS)/smdhtool --create "SoM Companion" "Dual-screen companion for the user's own ROM" "som-decomp" $(DEVKITPRO)/libctru/default_icon.png $@
+	$(TOOLS)/smdhtool --create "SoM Companion" "Dual-screen companion for the user's own ROM" "Mana Tree" $(DEVKITPRO)/libctru/default_icon.png $@
 
 $(TARGET).3dsx: $(TARGET).elf $(TARGET).smdh
 	$(TOOLS)/3dsxtool $< $@ --smdh=$(TARGET).smdh
