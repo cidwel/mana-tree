@@ -1,0 +1,57 @@
+{
+ "source": "som-decomp",
+ "commit": "e8291787f20f0fca7628c8153363fd1c416b83cb",
+ "exported_files_modified_since_commit": true,
+ "files": {
+  "data/decomp/armors.json": {
+   "from": "data/armors.json",
+   "sha256": "2fe266f8d1c22581c21efa3a80a1869a8737282003679d65d6f2f07760930fcd",
+   "bytes": 11947
+  },
+  "data/decomp/wram_companion_map.json": {
+   "from": "data/wram_companion_map.json",
+   "sha256": "69c1f2d6ccb91faa2a8c3bcf6481f18d47b079818eb60191c592836d342c100d",
+   "bytes": 19620
+  },
+  "data/decomp/wram_companion_map_ancientcave.json": {
+   "from": "data/wram_companion_map_ancientcave.json",
+   "sha256": "7a88079d68e0d5f002126999bcf549ebf962597974da321407788398a6b08e81",
+   "bytes": 29866
+  },
+  "data/decomp/companion_ancientcave_20261017.json": {
+   "from": "data/companion_ancientcave_20261017.json",
+   "sha256": "ba22304c1b9b3f50f34caaf2cc44cbfcf1c04e4666856d4cd4ea295e87c88f77",
+   "bytes": 28990
+  },
+  "data/inputs/som_input_newgame.txt": {
+   "from": "tools/som_input_newgame.txt",
+   "sha256": "2e4e214db4b3f1f1d63365bb3e38efb7dcc729e38f72612ba2af512125d903d1",
+   "bytes": 933
+  },
+  "data/inputs/hhs_glitch_bk2_s9x14.txt": {
+   "from": "tools/fidelity_d_inputs/hhs_glitch_bk2_s9x14.txt",
+   "sha256": "62edc656c8834068c49f9ed192ebcfcc9dd31042170a4397456da7bff6f86334",
+   "bytes": 6631
+  },
+  "tools/decomp/romio.py": {
+   "from": "tools/romio.py",
+   "sha256": "1eeacdc6031e39efca3f03fd42e9f323a046086e42e530ceab7830872da4c2ea",
+   "bytes": 440
+  },
+  "tools/decomp/names.py": {
+   "from": "tools/names.py",
+   "sha256": "32b08f3df9af2ff254b83097dcfb6b18a87b605ee62485ad71337863e2fbb807",
+   "bytes": 1338
+  },
+  "tools/decomp/cpu65816.py": {
+   "from": "tools/cpu65816.py",
+   "sha256": "1dfc303b8ffb70ea8b72d6aa7d3c450bdc81edba376a2e95ce041d87fa39d44f",
+   "bytes": 15464
+  },
+  "tools/decomp/zsnes_state.py": {
+   "from": "tools/zsnes_state.py",
+   "sha256": "347c220980b432c490dc8a8db35a48d18c89c77b2803cf656fa8c997d475f510",
+   "bytes": 356
+  }
+ }
+}
