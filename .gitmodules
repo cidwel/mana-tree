@@ -1,0 +1,3 @@
+[submodule "libsomrando"]
+	path = libsomrando
+	url = /home/cidwel/projects/libsomrando
