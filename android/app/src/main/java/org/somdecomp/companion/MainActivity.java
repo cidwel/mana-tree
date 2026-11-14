@@ -177,6 +177,11 @@ public final class MainActivity extends Activity {
     private Display secondDisplay() {
         DisplayManager dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         Display[] ds = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        /* Android 13 lists virtual presentation displays (a Cast session) before the Thor's bottom screen;
+         * only physical panels report product info. */
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            for (Display d : ds) if (d.getDeviceProductInfo() != null) return d;
+        }
         return ds.length > 0 ? ds[0] : null;
     }
 
