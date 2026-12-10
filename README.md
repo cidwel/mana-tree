@@ -13,11 +13,16 @@ Ancient Cave / randomizer run generator, all built around **your own copy of the
 * **Ancient Cave run generator**: [libsomrando](https://github.com/cidwel/libsomrando), a C port of Moppleton's Secret of Mana Randomizer,
   makes byte-identical ROMs to the original program (Ancient Cave, Open World, Randomizer, Boss Rush, Chaos) on all three platforms.
 
+![Mana Tree on the AYN Thor: start menu](docs/images/thor-start-menu.jpg)
+
+![In game on the AYN Thor: the game on top, map and enemies on the second screen](docs/images/thor-game.jpg)
+
 ## What you need to supply
 
-**Your own legally obtained US v1.0 Secret of Mana ROM** (2 MiB `.sfc` / `.smc`). This repository contains no ROM, no ROM-derived data and no
-game graphics, music or text; `libsomrando/tests/scan_tree.py` checks that nothing of the ROM is in any file of the tree
-(CI runs it whenever a ROM is available).
+**Your own legally obtained US v1.0 Secret of Mana ROM** (2 MiB `.sfc` / `.smc`). This repository contains no ROM and no music or game text;
+`libsomrando/tests/scan_tree.py` and `tools/rom_guard.py` check that no ROM bytes are in any file of the tree.
+For now the menu art in `shared/assets/` (game font sheets, item and spell icons, hero portraits and the start-menu key art) is
+Square Enix artwork, included as a stand-in; it belongs to its owners and is not covered by this repository's licence.
 
 The emulator core is also yours to build: it is [Snes9x](https://github.com/snes9xgit/snes9x) (PC, Android) and
 [snes9x2005](https://github.com/libretro/snes9x2005) (3DS), both under the Snes9x **non-commercial** licence, so this repository keeps only
@@ -67,6 +72,43 @@ n3ds/emu/fetch_core.sh ~/core3ds                             # snes9x2005 for th
 n3ds/emu/build_libsomrando.sh ~/rando3ds                     # on-device generator
 cd n3ds && make CORE_A=~/core3ds/snes9x2005/snes9x2005_libretro_ctr.a RANDO_A=~/rando3ds/libsomrando.a
 ```
+
+### One command: build.py
+
+`build.py` builds every app with one command. It fetches the emulator cores (Snes9x, snes9x2005) and the upstream randomizer sources at pinned
+commits into `.deps/`, and writes the results to `dist/`. No ROM is needed. Run `git submodule update --init` first for `libsomrando/`.
+
+```sh
+python3 build.py thor        # dist/mana-tree-thor.apk   (JDK 17, ANDROID_HOME with NDK 28.2.13676358 and CMake 3.22.1)
+python3 build.py 3ds         # dist/mana-tree.3dsx       (DEVKITPRO with devkitARM and libctru)
+python3 build.py pc          # dist/som-pc-latest-*      (Linux: gcc, make, pkg-config, libsdl2-dev; Windows: MSYS2 MINGW64)
+python3 build.py all
+```
+
+Add `--docker` to build inside the image of `docker/Dockerfile` instead, so only Docker, Git and Python 3 are needed (the first run downloads
+the toolchains, a few GB; on Apple Silicon the image runs under emulation). Add `--no-rando` to leave out the generator. The menu graphics
+pack is built from `shared/assets/ui-src` plus the IBM Plex menu face, and the Thor start menu uses `shared/assets/som_bg.jpg`;
+`SOM_GODOT_ASSETS` and `SOM_WALLPAPER` point them somewhere else.
+
+### Getting a device ready: som-ds.py
+
+`som-ds.py` takes your ROM and puts the app and the ROM on your device. Without arguments it opens a small window; it also works from a
+terminal (Python 3.8 or newer):
+
+```sh
+python3 som-ds.py "Secret of Mana (USA).sfc" --target thor                     # installs over USB with adb, or writes APK + ROM to a folder
+python3 som-ds.py "Secret of Mana (USA).sfc" --target 3ds --out /path/to/sd    # 3ds/mana-tree/mana-tree.3dsx and som/rom.sfc
+python3 som-ds.py "Secret of Mana (USA).sfc" --target pc --out ~/Games/mana-tree
+```
+
+It takes the apps from the latest GitHub release, or compiles them with `build.py` when you add `--build`. The ROM is only copied to your
+own devices and folders; nothing is uploaded. Releases are made by `.github/workflows/release.yml` on every `v*` tag, with no ROM inside.
+
+### No ROM in commits
+
+`tools/rom_guard.py` refuses ROM and save files, files of 1 MiB or more, the game's SNES header and, when `SOM_ROM` points to your ROM, any
+run of 64 bytes copied from it, raw or written as hex in source. The `rom-guard` workflow runs it on every push; run it on your staged
+changes before a commit with `python3 tools/rom_guard.py --staged`.
 
 ## Test
 

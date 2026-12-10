@@ -27,7 +27,7 @@ tasks.register('stageUiPack', Copy) {
     into(assetDir)
     rename { 'som_ui_pack.bin' }
 }
-// Local start-menu wallpaper (the user's own key art, never committed): -PsomWallpaper=<jpg> is staged as assets/som_bg.jpg.
+// Start-menu wallpaper: -PsomWallpaper=<jpg> (build.py passes shared/assets/som_bg.jpg) is staged as assets/som_bg.jpg.
 tasks.register('stageWallpaper', Copy) {
     def p = providers.gradleProperty('somWallpaper').getOrNull()
     onlyIf { p != null }

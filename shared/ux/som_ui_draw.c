@@ -284,16 +284,16 @@ static int text_wrap(struct cv *c, int x, int y, int w, const char *s, uint32_t 
   char b[64];
   while (*s && lines < maxlines) {
     int n = 0, lw = 0, brk = -1;
-    while (s[n] && n < 60) {
+    while (s[n] && s[n] != '\n' && n < 60) {           /* '\n' forces a break */
       int a = adv_dev(c, (unsigned char)s[n], 1);
       if (lw + a > w * c->s) break;
       lw += a; if (s[n] == ' ') brk = n; n++;
     }
     int take = n;
-    if (s[n] && brk > 0) take = brk;
+    if (s[n] && s[n] != '\n' && brk > 0) take = brk;
     memcpy(b, s, (size_t)take); b[take] = 0;
     text(c, x, y + lines * (text_h(size) + 1), b, col, size);
-    s += take; while (*s == ' ') s++;
+    s += take; if (*s == '\n') s++; while (*s == ' ') s++;
     lines++;
   }
   return lines;
@@ -404,8 +404,9 @@ enum hit_kind {
   HK_LETTER, HK_NEXT, HK_KEYROW, HK_KEYS_SCROLL, HK_BIND_CANCEL, HK_BIND_CLEAR,
   HK_OPT, HK_OPTION, HK_OPT_NAV, HK_AVATAR, HK_QUICK, HK_BIND_ENTRY, HK_BIND_MENU, HK_QE_TAB, HK_QE_CELL, HK_QE_PAGE,
   HK_QE_CLEAR, HK_QE_KEY, HK_MAPVIEW, HK_POLICY, HK_POL_CANCEL, HK_QE_BACK, HK_REVIVE, HK_REV_CANCEL,
-  HK_ST_SLOT, HK_ST_SAVE, HK_ST_LOAD, HK_CR_SCROLL
+  HK_ST_SLOT, HK_ST_SAVE, HK_ST_LOAD, HK_CR_SCROLL, HK_NAME_LAST
 };
+typedef char hit_name_last_matches_public[(int)HK_NAME_LAST == (int)SOM_UX_HIT_NAME_LAST ? 1 : -1];
 typedef char hit_enum_matches_public[((int)HK_REV_CANCEL == (int)SOM_UX_HIT_REV_CANCEL && (int)HK_REVIVE == (int)SOM_UX_HIT_REVIVE && (int)HK_QE_BACK == (int)SOM_UX_HIT_QE_BACK && (int)HK_POLICY == (int)SOM_UX_HIT_POLICY && (int)HK_MAPVIEW == (int)SOM_UX_HIT_MAPVIEW && (int)HK_QE_KEY == (int)SOM_UX_HIT_QE_KEY && (int)HK_BIND_CLEAR == (int)SOM_UX_HIT_BIND_CLEAR && (int)HK_OPT == (int)SOM_UX_HIT_OPT && (int)HK_CR_SCROLL == (int)SOM_UX_HIT_CR_SCROLL) ? 1 : -1];
 struct hit { struct R r; uint8_t kind, a, b, enabled; };
 static int nav_selectable(const struct hit *t) { return t->enabled && t->kind != HK_NONE; }
@@ -565,15 +566,15 @@ static void qe_entry(const struct som_ux *ux, int cat, int idx, int *kind, int *
 static void layout_options(struct LAY *l, const struct som_ux *ux, int y0) {
   int vw = l->vw, vh = l->vh, bh = l->form == 0 ? 28 : (l->form == 2 && vh < 285 ? 31 : 34);
   if (ux->opt_ext && (ux->opt_page == SOM_UX_OPT_MAIN || ux->opt_page == SOM_UX_OPT_BINDINGS)) {
-    /* Thor: six rows of two.  LANGUAGE (a single value) makes room for SHADER, SAVE STATES and CREDITS. */
-    static const int8_t cells[12] = {SOM_UX_OPT_WIDE, SOM_UX_OPT_FALLBACK, SOM_UX_OPT_HUD_HIDE, SOM_UX_OPT_CORE, SOM_UX_OPT_UI_SOUNDS, SOM_UX_OPT_HAPTICS,
-                                     SOM_UX_OPT_FIT, SOM_UX_OPT_SHADER, -4, -5, -2, -1};
-    int rows = 6, rh = (vh - y0 - 2) / rows, cw = (vw - 4) / 2;
+    /* Thor: five rows of two options, then one row of five page buttons.  LANGUAGE (a single value) makes room for SHADER, FAST FWD and ENEMY HP. */
+    static const int8_t cells[15] = {SOM_UX_OPT_WIDE, SOM_UX_OPT_FALLBACK, SOM_UX_OPT_HUD_HIDE, SOM_UX_OPT_CORE, SOM_UX_OPT_UI_SOUNDS, SOM_UX_OPT_HAPTICS,
+                                     SOM_UX_OPT_FIT, SOM_UX_OPT_SHADER, SOM_UX_OPT_FFWD, SOM_UX_OPT_ENEMY_HP, -2, -4, -5, -6, -1};
+    int rows = 6, rh = (vh - y0 - 2) / rows, cw = (vw - 4) / 2, qw = (vw - 4) / 5;
     if (rh > 60) rh = 60;
-    for (int i = 0; i < 12; i++) {
-      int x = 2 + (i % 2) * cw, y = y0 + (i / 2) * rh;
-      if (cells[i] >= 0) add_hit(l, HK_OPTION, cells[i], 0, x, y, cw - 1, rh - 1, 1);
-      else add_hit(l, HK_OPT_NAV, cells[i] == -1 ? 0 : -cells[i], 0, x, y, cw - 1, rh - 1, 1);   /* 4 SAVE STATES, 5 CREDITS, 2 QUICK SLOTS, 0 BACK */
+    for (int i = 0; i < 15; i++) {
+      int x = i < 10 ? 2 + (i % 2) * cw : 2 + (i - 10) * qw, y = y0 + (i < 10 ? i / 2 : 5) * rh, w = i < 10 ? cw : qw;
+      if (cells[i] >= 0) add_hit(l, HK_OPTION, cells[i], 0, x, y, w - 1, rh - 1, 1);
+      else add_hit(l, HK_OPT_NAV, cells[i] == -1 ? 0 : -cells[i], 0, x, y, w - 1, rh - 1, 1);   /* 4 SAVE STATES, 2 QUICK SLOTS, 5 CREDITS, 6 MAIN MENU, 0 BACK */
     }
   } else if (ux->opt_page == SOM_UX_OPT_STATES) {
     int by = vh - bh - 2, hint = vh >= 200 ? 13 : 0, gy = y0 + 2, gh = by - hint - 3 - gy, rows = 4, cw = (vw - 6) / 2, ch = gh / rows;
@@ -706,7 +707,7 @@ static void layout_revive(struct LAY *l, const struct som_ux *ux, int y) {
  * the game select, in cutscenes and in the whole intro until the story flag $CF00 says the boy took the first sword (ux->armed); only the name entry (touch
  * input needed) and the overlays opened from a visible screen are drawn. */
 static int quiet_level(const struct som_ux *ux) {
-  if (ux->opt_page || ux->rev_wait || ux->pol_wait) return 0;
+  if (ux->opt_page || ux->rev_wait || ux->pol_wait || ux->fe_name_entry) return 0;
   if (ux->mode == SOM_UX_BOOT) return 1;
   if (ux->mode == SOM_UX_FRONTEND) return ux->fe_name_entry ? 0 : 1;
   if (!ux->armed) return 1;
@@ -737,7 +738,7 @@ static void build_layout(struct LAY *l, const struct som_ux *ux, int vw, int vh)
   if (ux->rev_wait) { layout_revive(l, ux, y); return; }
   if (ux->pol_wait) { layout_policy(l, ux, y); return; }
   if (ux->opt_page) { layout_options(l, ux, y0); return; }
-  switch (ux->mode) {
+  switch (ux->fe_name_entry ? SOM_UX_FRONTEND : ux->mode) {   /* an in-game name entry gets the new game's keyboard */
   case SOM_UX_BOOT: {
     static const int b[3] = {SOM_PAD_B, SOM_PAD_START, SOM_PAD_A};
     l->info.x = 6; l->info.y = y0 + 8; l->info.w = vw - 12; l->info.h = vh * 40 / 100;
@@ -752,7 +753,9 @@ static void build_layout(struct LAY *l, const struct som_ux *ux, int vw, int vh)
       for (int i = 0; i < 27; i++)
         add_hit(l, HK_LETTER, i, 0, 2 + (i % cols) * cw, ky + (i / cols) * rh, cw - 2, rh - 2, 1);
       static const int b[1] = {SOM_PAD_START};     /* letters are typed directly; START confirms */
-      layout_pad(l, b, 1, 1, 4, vh - (l->form == 0 ? 48 : 60), vw - 8, l->form == 0 ? 44 : 56);
+      int py = vh - (l->form == 0 ? 48 : 60), ph = l->form == 0 ? 44 : 56, hw = (vw - 8) / 2, hn = som_ux_name_hero(ux);
+      add_hit(l, HK_NAME_LAST, 0, 0, 4, py, hw - 2, ph - 2, hn >= 0 && ux->name_last[hn][0]);   /* the last name this hero was given (host-stored) */
+      layout_pad(l, b, 1, 1, 4 + hw, py, vw - 8 - hw, ph);
     } else {
       l->info.x = 6; l->info.y = y0 + 4; l->info.w = vw - 12; l->info.h = vh / 4;
       static const int b[6] = {SOM_PAD_UP, SOM_PAD_DOWN, SOM_PAD_B, SOM_PAD_A, SOM_PAD_START, SOM_PAD_SELECT};
@@ -1134,9 +1137,9 @@ static void card_inner(struct cv *c, const struct som_ux *ux, int slot, struct R
     frect(c, tx, ky, kw, 13, C_LIGHT); text(c, tx + 4, ky + 1, "KO", C_DARK, 0);
     return;
   }
-  int Lc = L;                                           /* big rows drop to normal size when the card is too short for them */
-  if (tall && (has_mp ? 35 + 22 * Lc : 26 + 11 * Lc) > r.h) Lc = 1;
-  if (mid && (has_mp ? 35 + 11 * Lc : 24 + 11 * Lc) > r.h) Lc = 1;
+  int Lc = L;                                           /* big rows drop to normal size when an HP + MP card is too short for them; the */
+  if (tall && 35 + 22 * Lc > r.h) Lc = 1;               /* boy's card follows the same rule so all three cards use one HP size */
+  if (mid && 35 + 11 * Lc > r.h) Lc = 1;
   if (tall) {                                            /* big numbers: current value at 2x, maximum small */
     int y1 = ty + 13;
     band(&bd, y1, 11 * Lc, "card HP");
@@ -1243,9 +1246,9 @@ static int split_ok(struct cv *c, const char *s, int at, int sq, int maxw, struc
   snprintf(p->l[0], sizeof p->l[0], "%s", a); snprintf(p->l[1], sizeof p->l[1], "%s", b);
   return 1;
 }
-static int plan_label(struct cv *c, const char *s, int maxw, int maxl, struct lbl *p) {
+static int plan_label_sq(struct cv *c, const char *s, int maxw, int maxl, int maxsq, struct lbl *p) {   /* maxsq: tightest face allowed */
   memset(p, 0, sizeof *p);
-  for (int sq = 0; sq <= 2; sq++) {
+  for (int sq = 0; sq <= maxsq; sq++) {
     int sv = c->sq; c->sq = sq;
     int w = text_w(c, s, 0);
     c->sq = sv;
@@ -1265,10 +1268,11 @@ static int plan_label(struct cv *c, const char *s, int maxw, int maxl, struct lb
   if (maxl >= 2 && !strchr(s, ' ') && strlen(s) >= 7 && strlen(s) < 26) {       /* last resort for narrow cells: break one long word with a hyphen */
     char h[28]; int n = (int)strlen(s), k = (n + 1) / 2;
     memcpy(h, s, (size_t)k); h[k] = '-'; memcpy(h + k + 1, s + k, (size_t)(n - k) + 1);
-    for (int sq = 0; sq <= 2; sq++) if (split_ok(c, h, k + 1, sq, maxw, p)) return 1;
+    for (int sq = 0; sq <= maxsq; sq++) if (split_ok(c, h, k + 1, sq, maxw, p)) return 1;
   }
   return 0;
 }
+static int plan_label(struct cv *c, const char *s, int maxw, int maxl, struct lbl *p) { return plan_label_sq(c, s, maxw, maxl, 2, p); }
 static void put_label(struct cv *c, int x, int y, int w, const struct lbl *p, uint32_t col, int center) {
   int sv = c->sq; c->sq = p->sq;
   for (int i = 0; i < p->n; i++) text(c, center ? x + (w - p->w[i]) / 2 : x, y + i * 11, p->l[i], col, 0);
@@ -1286,41 +1290,56 @@ static void draw_clock(struct cv *c, int cx, int cy, int r) {
   frect(c, cx, cy, r - 2, 1, C_YEL);
 }
 
-static void draw_cell(struct cv *c, struct R r, int ic, int kind, uint32_t tint, const char *label, const char *badge, int state, const char *bind) {
-  /* state: 0 disabled, 1 normal, 2 selected, 3 queued (normal with a clock badge on the icon).  Three shapes, chosen so the whole name always fits:
-   *   vertical: icon on top, up to two label lines below (tall cells), one line (shorter cells);
-   *   horizontal: icon and badge in a left column, up to two label lines on the right. */
+static void draw_cell(struct cv *c, struct R r, int ic, int kind, uint32_t tint, const char *label, const char *badge, int state, const char *bind,
+                      const char *note) {
+  /* state: 0 disabled, 1 normal, 2 selected, 3 queued (normal with a clock badge on the icon).  note: optional top-left text (weapon attack).
+   * Three shapes, chosen so the whole name fits and nothing overlaps (the frame is 3 vp thick, text keeps 1 vp off it):
+   *   vertical: icon on top, up to two label lines below;
+   *   horizontal: icon in a left column, up to two label lines on the right, the badge right-aligned;
+   *   header: badge and note on a top row, then the horizontal shape below it (cells too short for icon + label + top row). */
   int queued = state == 3;
   if (queued) state = 1;
   win(c, r.x, r.y, r.w, r.h, state == 2 || queued ? 1 : (state == 0 ? 2 : 0));
   uint32_t lc = state == 0 ? C_GREY : C_TXT;
-  int bw = badge && badge[0] ? text_w(c, badge, 0) : 0;
+  int bw = badge && badge[0] ? text_w(c, badge, 0) : 0, nw = note && note[0] ? text_w(c, note, 0) : 0;
   const char *lab = label ? label : "";
+  int in = r.w < 40 ? 3 : 4, lw0 = r.w - 2 * in;
   struct lbl p;
-  int iy = r.h >= 46 ? 4 : 1;
-  int maxl = (r.h - 2 - (iy + 16 - 4)) / 11; if (maxl > 2) maxl = 2;   /* the icon's bottom rows are mostly transparent */
-  int vert = 0;
-  if (!lab[0]) vert = 1;
-  else if (maxl >= 1 && plan_label(c, lab, r.w - (r.w < 56 ? 2 : 4), maxl, &p)) vert = 1;
-  if (vert) {
+  /* the icon may sit on the top row only when the badge and the note leave the middle 18 vp free */
+  int top = (bw && bw + in > r.w / 2 - 9) || (nw && nw + in > r.w / 2 - 9) ? 14 : 0;
+  int iy = top ? top : (r.h >= 46 ? 4 : 3);
+  int maxl = (r.h - 3 - (iy + 17)) / 11; if (maxl > 2) maxl = 2;
+  int hdr = (bw || nw) && r.h >= 14 + 24 ? 14 : 0;          /* header shape: badge and note move up, the label gets the full width */
+  int y0 = r.y + hdr, h0 = r.h - hdr;
+  int lx = r.x + in + 18, lw = r.x + r.w - in - lx - (!hdr && bw ? bw + 2 : 0);
+  int ol = r.w < 56 ? 1 : 2, oy = r.h >= 46 ? 4 : 1, om = (r.h - 2 - (oy + 12)) / 11; if (om > 2) om = 2;
+  if (!lab[0] || (maxl >= 1 && plan_label_sq(c, lab, lw0, maxl, 1, &p))) {
     if (ic >= 0) icon(c, r.x + (r.w - 16) / 2, r.y + iy, ic, kind, tint, state == 0);
     if (queued) draw_clock(c, r.x + (r.w - 16) / 2 + 2, r.y + iy + 11, 5);
-    if (lab[0]) put_label(c, r.x + (r.w < 56 ? 1 : 2), r.y + r.h - 2 - p.n * 11, r.w - (r.w < 56 ? 2 : 4), &p, lc, 1);
+    if (lab[0]) put_label(c, r.x + in, r.y + r.h - 3 - p.n * 11, lw0, &p, lc, 1);
+  } else if (lw > 0 && plan_label_sq(c, lab, lw, 2, 1, &p) && h0 >= p.n * 11 + 4) {
+    if (ic >= 0) icon(c, r.x + in - 1, y0 + (h0 - 16) / 2, ic, kind, tint, state == 0);
+    if (queued) draw_clock(c, r.x + in + 13, y0 + (h0 - 16) / 2 + 12, 5);
+    put_label(c, lx, y0 + (h0 - p.n * 11) / 2, lw, &p, lc, 0);
+    if (!hdr) {
+      if (bw) text(c, r.x + r.w - in - bw, r.y + (r.h - 11) / 2, badge, state == 0 ? C_GREY : C_YEL, 0);
+      bw = 0; nw = 0;
+    }
+  } else if (om >= 1 && plan_label(c, lab, r.w - 2 * ol, om, &p)) {   /* small cells (3DS): the icon's transparent bottom rows may touch the label */
+    if (ic >= 0) icon(c, r.x + (r.w - 16) / 2, r.y + oy, ic, kind, tint, state == 0);
+    if (queued) draw_clock(c, r.x + (r.w - 16) / 2 + 2, r.y + oy + 11, 5);
+    put_label(c, r.x + ol, r.y + r.h - 2 - p.n * 11, r.w - 2 * ol, &p, lc, 1);
     if (bw) text(c, r.x + r.w - bw - 3, r.y + 2, badge, state == 0 ? C_GREY : C_YEL, 0);
-    if (bind && bind[0]) draw_pill(c, r.x + 2, r.y + 2, bind);
-    return;
-  }
-  int lx = r.x + 22, lw = r.w - 22 - 3 - (bw ? bw + 2 : 0);
-  if (ic >= 0) icon(c, r.x + 3, r.y + (r.h - 16) / 2, ic, kind, tint, state == 0);
-  if (queued) draw_clock(c, r.x + 17, r.y + (r.h - 16) / 2 + 12, 5);
-  if (plan_label(c, lab, lw, 2, &p) && r.h >= 2 + p.n * 11 + 2) put_label(c, lx, r.y + (r.h - p.n * 11) / 2, lw, &p, lc, 0);
-  else {
+    bw = 0; nw = 0;
+  } else {
     audit("label does not fit", lab);
     struct lbl q; memset(&q, 0, sizeof q); q.sq = 2; q.n = 1; snprintf(q.l[0], sizeof q.l[0], "%.12s", lab);
-    put_label(c, lx, r.y + (r.h - 11) / 2, lw, &q, lc, 0);
+    if (ic >= 0) icon(c, r.x + in - 1, y0 + (h0 - 16) / 2, ic, kind, tint, state == 0);
+    put_label(c, lx, y0 + (h0 - 11) / 2, lw, &q, lc, 0);
   }
-  if (bw) text(c, r.x + r.w - bw - 3, r.y + (r.h - 11) / 2, badge, state == 0 ? C_GREY : C_YEL, 0);
-  if (bind && bind[0]) draw_pill(c, r.x + 1, r.y + r.h - 13, bind);
+  if (bw) text(c, r.x + r.w - in - bw, r.y + 3, badge, state == 0 ? C_GREY : C_YEL, 0);
+  if (nw && nw + bw + 6 + 2 * in <= r.w) text(c, r.x + in, r.y + 3, note, state == 0 ? C_GREY : C_ORG, 0);
+  if (bind && bind[0]) draw_pill(c, r.x + 2, r.y + 2, bind);
 }
 
 static void draw_btn(struct cv *c, struct R r, const char *label, int style) {
@@ -1379,8 +1398,9 @@ static void draw_header(struct cv *c, const struct som_ux *ux, const struct som_
   static const char *const lab[SOM_UX_MODE_COUNT] = {"TITLE", "MENU", "FIELD", "EVENT", "WAIT", "RING", "SHOP", "FLAMMIE"};
   const char *l = lab[ux->mode];
   uint32_t col = C_GRN;
-  if (ux->mode == SOM_UX_FRONTEND && ux->fe_name_entry) l = "NAME";
-  if (ux->mode == SOM_UX_FIELD) { if (!ux->st.safe_to_inject) { l = "LOCKED"; col = C_RED; } else l = "READY"; }
+  if (ux->fe_name_entry) l = "NAME";
+  if (ux->fe_name_entry) col = C_CYAN;
+  else if (ux->mode == SOM_UX_FIELD) { if (!ux->st.safe_to_inject) { l = "LOCKED"; col = C_RED; } else l = "READY"; }
   else if (ux->mode == SOM_UX_EVENT || ux->mode == SOM_UX_TRANSITION) col = C_RED;
   else if (ux->mode == SOM_UX_RING || ux->mode == SOM_UX_SHOP) col = C_YEL;
   else col = C_CYAN;
@@ -1401,7 +1421,7 @@ static void draw_header(struct cv *c, const struct som_ux *ux, const struct som_
   if (m && m->result != SOM_RUNNING && m->frames) { text(c, x, ty, som_result_name(m->result), m->result == SOM_DONE ? C_GRN : C_RED, 0); x += text_w(c, som_result_name(m->result), 0) + 8; }
   else if (m && som_macro_busy(m)) { text(c, x, ty, "RUNNING", C_YEL, 0); x += text_w(c, "RUNNING", 0) + 8; }
   if (ux->notice_t && ux->notice_kind) { draw_notice(c, ux, hr.h, x, right); return; }
-  if (ux->st.valid && ux->mode >= SOM_UX_FIELD && !editing) {
+  if (ux->st.valid && ux->mode >= SOM_UX_FIELD && !editing && !ux->fe_name_entry) {
     snprintf(b, sizeof b, "%lu G", (unsigned long)ux->st.gold);
     int gwid = text_w(c, b, 0);
     text(c, right - gwid, ty, b, C_YEL, 0);
@@ -1508,6 +1528,13 @@ static void draw_zone(struct cv *c, const struct som_ux *ux, struct R r) {
   }
 }
 
+/* Enemy HP is shown per the ENEMY HP option: FAIR (default) only for enemy kinds a hero cast Analyzer on, ALWAYS, or HIDDEN. */
+int som_ux_enemy_hp_shown(const struct som_ux *ux, int slot) {
+  if (slot < 0 || slot >= 16) return 0;
+  int o = ux->opt_val[SOM_UX_OPT_ENEMY_HP], id = ux->actor[slot].id;
+  return o == 1 || (o == 0 && (ux->analyzed[id >> 3] >> (id & 7) & 1));
+}
+
 static void draw_boss_bar(struct cv *c, const struct som_ux *ux, struct R r) {
   if (ux->boss < 0) return;
   const struct som_ux_actor *a = &ux->actor[ux->boss];
@@ -1517,6 +1544,7 @@ static void draw_boss_bar(struct cv *c, const struct som_ux *ux, struct R r) {
   snprintf(b, sizeof b, "%s", n ? n : "BOSS");
   text(c, r.x + 3, r.y + 1, b, C_PURPLE, 0);
   int nw = text_w(c, b, 0) + 8;
+  if (!som_ux_enemy_hp_shown(ux, ux->boss)) { text(c, r.x + r.w - text_w(c, "HP ???", 0) - 3, r.y + 1, "HP ???", C_DIM, 0); return; }   /* until Analyzer */
   snprintf(b, sizeof b, "%u/%u", a->hp, a->hp_max);
   int bw = text_w(c, b, 0);
   gauge(c, r.x + nw, r.y + 3, r.w - nw - bw - 8, 7, a->hp, a->hp_max, hp_col(a->hp, a->hp_max));
@@ -1545,7 +1573,7 @@ static void draw_enemy_list(struct cv *c, const struct som_ux *ux, struct R r) {
       draw_enemy_pic(c, ux, a->id, q.x + 3, q.y + (q.h - side) / 2, side);
       int tx = q.x + side + 6, tw = q.w - side - 9;
       text_fit(c, tx, q.y + q.h / 2 - 12, tw, nm ? nm : "ENEMY", ec, 0);
-      gauge(c, tx, q.y + q.h / 2 + 3, tw, 7, a->hp, a->hp_max, hp_col(a->hp, a->hp_max));
+      if (som_ux_enemy_hp_shown(ux, a->slot)) gauge(c, tx, q.y + q.h / 2 + 3, tw, 7, a->hp, a->hp_max, hp_col(a->hp, a->hp_max));
     } else {                                         /* sprite on top; a long name takes two lines */
       char l1[40] = "", l2[40] = "";
       const char *full = nm ? nm : "ENEMY";
@@ -1562,7 +1590,7 @@ static void draw_enemy_list(struct cv *c, const struct som_ux *ux, struct R r) {
       if (side >= 16) { draw_enemy_pic(c, ux, a->id, q.x + (q.w - side) / 2, y, side); y += side + 1; }
       fit_center(c, q, y, q.w - 6, l1, ec); y += 12;
       if (l2[0]) { fit_center(c, q, y, q.w - 6, l2, ec); y += 12; }
-      gauge(c, q.x + 4, y + 1, q.w - 8, 7, a->hp, a->hp_max, hp_col(a->hp, a->hp_max));
+      if (som_ux_enemy_hp_shown(ux, a->slot)) gauge(c, q.x + 4, y + 1, q.w - 8, 7, a->hp, a->hp_max, hp_col(a->hp, a->hp_max));
     }
   }
 }
@@ -1611,6 +1639,13 @@ static void draw_world(struct cv *c, struct som_ux *ux, struct R r) {
   }
   /* trail, then arrow, in device pixels */
   double sx = (double)dw / 4096.0, sy = (double)dh / 4096.0;
+  /* towns: a dot each; the name of the one below shows in the side panel */
+  int nt = som_ux_flammie_town(ux, 0, NULL, NULL, NULL);
+  for (int i = 0; i < nt; i++) {
+    int tx, ty; som_ux_flammie_town(ux, i, &tx, &ty, NULL);
+    int x = (int)(tx * 8 * sx) + r.x * c->s, y = (int)(ty * 8 * sy) + r.y * c->s;
+    for (int b = -c->s; b <= c->s; b++) for (int a = -c->s; a <= c->s; a++) dpx(c, x + a, y + b, (a == -c->s || a == c->s || b == -c->s || b == c->s) ? 0x101010u : 0xF0F0F0u);
+  }
   for (int i = 0; i < ux->trail_n; i++) {
     int x = (int)(ux->trail[i][0] * sx) + r.x * c->s, y = (int)(ux->trail[i][1] * sy) + r.y * c->s;
     for (int b = -c->s / 2; b <= c->s / 2; b++) for (int a = -c->s / 2; a <= c->s / 2; a++) dpx(c, x + a, y + b, 0xFFFFFFu);
@@ -1958,12 +1993,13 @@ int som_ux_hit_list(struct som_ux *ux, int w, int h, int max, struct som_ux_hitr
 }
 void som_ux_set_four_slots(struct som_ux *ux, int on) { if (ux) ux->qe_four = on ? 1 : 0; }
 
-static const char *const OPT_LABEL[SOM_UX_OPT_COUNT] = {"WIDE", "FALLBACK", "HUD HIDE", "CORE", "UI SOUNDS", "HAPTICS", "LANGUAGE", "TOP FIT", "SHADER"};
-static int opt_is_toggle(int id) { return id != SOM_UX_OPT_CORE && id != SOM_UX_OPT_LANGUAGE && id != SOM_UX_OPT_FIT && id != SOM_UX_OPT_WIDE && id != SOM_UX_OPT_SHADER;   /* WIDE: OFF / 17 / 27 / 46 */ }
+static const char *const OPT_LABEL[SOM_UX_OPT_COUNT] = {"WIDE", "FALLBACK", "HUD HIDE", "CORE", "UI SOUNDS", "HAPTICS", "LANGUAGE", "TOP FIT", "SHADER", "FAST FWD", "ENEMY HP"};
+static int opt_is_toggle(int id) { return id != SOM_UX_OPT_CORE && id != SOM_UX_OPT_LANGUAGE && id != SOM_UX_OPT_FIT && id != SOM_UX_OPT_WIDE && id != SOM_UX_OPT_SHADER && id != SOM_UX_OPT_FFWD && id != SOM_UX_OPT_ENEMY_HP;   /* WIDE: OFF / 17 / 27 / 46 */ }
 
 static void draw_option(struct cv *c, const struct som_ux *ux, struct R r, int id) {
   win(c, r.x, r.y, r.w, r.h, 0);
   int M = lgm(c);
+  while (M > 1 && 4 + 13 + 11 * M + 4 > r.h) M--;           /* short cards (navigation bar shown): the value drops to normal size */
   text_fit(c, r.x + 6, r.y + 4, r.w - 12, OPT_LABEL[id], C_DIM, 0);
   int vy = r.y + 4 + 13 + (r.h - 4 - 13 - 11 * M - 3 > 0 ? (r.h - 4 - 13 - 11 * M - 3) / 2 : 0);
   if (opt_is_toggle(id)) {
@@ -2197,11 +2233,17 @@ static void draw_hit(struct cv *c, struct som_ux *ux, const struct LAY *l, const
   case HK_MAPVIEW: break;                           /* drawn by draw_zone */
   case HK_OPTION: draw_option(c, ux, r, h->a); break;
   case HK_OPT_NAV: {
-    static const char *const n[6] = {"BACK", "", "QUICK SLOTS", "BACK", "SAVE STATES", "CREDITS"};
-    win(c, r.x, r.y, r.w, r.h, 0);
-    int M = (r.h >= 40 && lgm(c) == 2 && text_wm(c, n[h->a], 2) < r.w - 28) ? 2 : 1;
-    text_cm(c, r, r.y + (r.h - 11 * M) / 2, n[h->a], C_TXT, M);
-    if (h->a == 2 || h->a == 4 || h->a == 5) tri(c, r.x + r.w - 10, r.y + r.h / 2, 5, 1, 0, C_YEL);
+    static const char *const n[7] = {"BACK", "", "QUICK SLOTS", "BACK", "SAVE STATES", "CREDITS", "MAIN MENU"},
+                             *sn[7] = {"BACK", "", "SLOTS", "BACK", "STATES", "CREDITS", "MENU"};   /* narrow buttons */
+    const char *t = h->a == 6 && ux->quit_armed ? "QUIT GAME?" : n[h->a];
+    { int sv = c->sq; c->sq = 2; if (text_w(c, t, 0) > r.w - 8) t = h->a == 6 && ux->quit_armed ? "QUIT?" : sn[h->a]; c->sq = sv; }
+    int arrow = (h->a == 2 || h->a == 4 || h->a == 5) && r.w >= 100;   /* the narrow buttons of the bottom row go without */
+    win(c, r.x, r.y, r.w, r.h, h->a == 6 && ux->quit_armed ? 1 : 0);
+    int M = (r.h >= 40 && lgm(c) == 2 && text_wm(c, t, 2) < r.w - 28) ? 2 : 1;
+    struct R tr = r; if (arrow) tr.w -= 12;
+    if (M == 2) text_cm(c, tr, r.y + (r.h - 22) / 2, t, C_TXT, 2);
+    else fit_center(c, tr, r.y + (r.h - 11) / 2, tr.w - 8, t, h->a == 6 && ux->quit_armed ? C_YEL : C_TXT);
+    if (arrow) tri(c, r.x + r.w - 10, r.y + r.h / 2, 5, 1, 0, C_YEL);
     break;
   }
   case HK_ST_SLOT: draw_state_slot(c, ux, r, h->a); break;
@@ -2235,10 +2277,10 @@ static void draw_hit(struct cv *c, struct som_ux *ux, const struct LAY *l, const
     int ic = bind_icon(c, kind, id, &k, &tn);
     if (!som_ux_bind_name(ux, kind, id, nm, sizeof nm)) snprintf(nm, sizeof nm, "?");
     if (ic < 0) {                                   /* drawn kinds: gear or letter tile on a plain cell */
-      draw_cell(c, r, -1, 0, 0, nm, "", cur ? 2 : 1, NULL);
+      draw_cell(c, r, -1, 0, 0, nm, "", cur ? 2 : 1, NULL, NULL);
       entry_icon(c, r.x + (r.w - 16) / 2, r.y + (r.h < 36 ? 2 : 4), kind, id, 0);
     } else {
-      draw_cell(c, r, ic, k, tn, nm, "", cur ? 2 : 1, NULL);
+      draw_cell(c, r, ic, k, tn, nm, "", cur ? 2 : 1, NULL, NULL);
     }
     break;
   }
@@ -2302,21 +2344,21 @@ static void draw_hit(struct cv *c, struct som_ux *ux, const struct LAY *l, const
       if (h->enabled && som_weapon_held_by(s, ux->hero, i)) st = 2;
       /* round 3: "level:progress" like 3:42 (docs/rom-combat.md 11.1: level 0..8, progress 0..99 to the next one) and the attack the swing deals */
       b[0] = 0; if (h->enabled) snprintf(b, sizeof b, "%d:%02d", s->hero[ux->hero].weapon_level[i], s->hero[ux->hero].weapon_prog[i] % 100);
-      draw_cell(c, r, ICON_WEAPON[i], 0, 0xA0A8D0u, h->enabled ? weapon_label(ux, i, b2) : WEAPON_FALLBACK[i], b, st, NULL);
+      char d[24]; d[0] = 0;
       { int atk = weapon_attack(ux, ux->hero, i);
         if (h->enabled && atk >= 0) {
-          char d[24]; snprintf(d, sizeof d, "ATK %d", atk);
-          if (text_w(c, d, 0) + text_w(c, b, 0) + 8 > r.w) snprintf(d, sizeof d, "%d", atk);
-          if (r.h >= 40 && text_w(c, d, 0) + text_w(c, b, 0) + 8 <= r.w) text(c, r.x + 3, r.y + 2, d, st == 0 ? C_GREY : C_ORG, 0);
+          snprintf(d, sizeof d, "ATK %d", atk);
+          if (text_w(c, d, 0) + text_w(c, b, 0) + 14 > r.w) snprintf(d, sizeof d, "%d", atk);
         } }
+      draw_cell(c, r, ICON_WEAPON[i], 0, 0xA0A8D0u, h->enabled ? weapon_label(ux, i, b2) : WEAPON_FALLBACK[i], b, st, NULL, r.h >= 40 ? d : NULL);
     } else if (ux->tab == SOM_UX_TAB_ITEM) {
       b[0] = 0;
       if (h->enabled) snprintf(b, sizeof b, "x%d", s->item[i].qty);
       int id = s->item[i].id;
-      draw_cell(c, r, h->enabled && id < 11 ? ICON_ITEM[id] : -1, 1, 0xF080C0u, h->enabled ? item_label(ux, id, b2) : "", b, st, NULL);
+      draw_cell(c, r, h->enabled && id < 11 ? ICON_ITEM[id] : -1, 1, 0xF080C0u, h->enabled ? item_label(ux, id, b2) : "", b, st, NULL, NULL);
     } else if (ux->spirit == 0xFF) {
       b[0] = 0; if (h->enabled) snprintf(b, sizeof b, "L%d", s->hero[ux->hero].spirit_level[i]);
-      draw_cell(c, r, ICON_SPIRIT[i], 2, SPIRIT_COL[i], SPIRIT_NAME[i], b, st, NULL);
+      draw_cell(c, r, ICON_SPIRIT[i], 2, SPIRIT_COL[i], SPIRIT_NAME[i], b, st, NULL, NULL);
     } else if (i < 3) {
       int id = spell_id(ux, ux->hero, ux->spirit, i), cost = spell_cost(ux, id);
       const char *n = som_ux_name(ux, NAME_SPELL + id);
@@ -2325,9 +2367,9 @@ static void draw_hit(struct cv *c, struct som_ux *ux, const struct LAY *l, const
       if (n) snprintf(b2, sizeof b2, "%s", n); else snprintf(b2, sizeof b2, "SPELL %d", i + 1);
       int k; uint32_t tn;
       int ic = bind_icon(c, SOM_UX_BK_SPELL, id, &k, &tn);
-      draw_cell(c, r, ic, 2, SPIRIT_COL[ux->spirit & 7], b2, b, st, NULL);
+      draw_cell(c, r, ic, 2, SPIRIT_COL[ux->spirit & 7], b2, b, st, NULL, NULL);
       if (ux->sflash_t && ux->sflash_id == id) draw_flash(c, r, ux->sflash_t, SOM_UX_FLASH_CAST);
-    } else draw_cell(c, r, -1, 1, 0, "BACK", "", 1, NULL);
+    } else draw_cell(c, r, -1, 1, 0, "BACK", "", 1, NULL, NULL);
     break;
   }
   case HK_T_ALLY: {
@@ -2359,7 +2401,7 @@ static void draw_hit(struct cv *c, struct som_ux *ux, const struct LAY *l, const
       y += side + 1;
     }
     fit_center(c, r, y, r.w - 6, n ? n : "ENEMY", ec); y += 12;
-    gauge(c, r.x + 4, y, r.w - 8, 6, a->hp, a->hp_max, hp_col(a->hp, a->hp_max));
+    if (som_ux_enemy_hp_shown(ux, a->slot)) gauge(c, r.x + 4, y, r.w - 8, 6, a->hp, a->hp_max, hp_col(a->hp, a->hp_max));
     break;
   }
   case HK_T_ALL_ALLIES: case HK_T_ALL_ENEMIES: {
@@ -2379,6 +2421,12 @@ static void draw_hit(struct cv *c, struct som_ux *ux, const struct LAY *l, const
     break;
   }
   case HK_NEXT: draw_btn(c, r, "NEXT (B)", 0); break;
+  case HK_NAME_LAST: {
+    int hn = som_ux_name_hero(ux);
+    char t[24]; snprintf(t, sizeof t, "LAST: %s", hn >= 0 ? ux->name_last[hn] : "");
+    draw_btn(c, r, h->enabled && text_w(c, t, 0) < r.w - 6 ? t : "LAST NAME", h->enabled ? 0 : 2);
+    break;
+  }
   default: break;
   }
   g_press = 0;
@@ -2458,12 +2506,16 @@ static uint32_t redraw_hash(const struct som_ux *ux) {
   p = (const uint8_t *)ux->actor;
   for (size_t i = 0; i < sizeof ux->actor; i++) { h ^= p[i]; h *= 16777619u; }
   uint8_t u[] = {ux->nav_on, ux->nav_kind, ux->nav_a, ux->mode, ux->tab, ux->hero, ux->spirit, ux->opt_page, ux->sflash_t, ux->pol_wait, ux->rev_wait, ux->pend_kind, ux->map_small, ux->qe_slot, ux->qe_cat,
-                 ux->qe_page, ux->qe_spirit, ux->quick_arm, ux->press_on, ux->press_kind, ux->fe_name_entry, (uint8_t)(ux->notice_t ? ux->notice_t : 0), ux->armed, ux->had_dialogue, ux->seen_w, ux->seen_s, (uint8_t)ux->seen_i, (uint8_t)(ux->seen_i >> 8), ux->opt_ext, ux->st_sel, (uint8_t)ux->cr_scroll, (uint8_t)(ux->cr_scroll >> 8)};
+                 ux->qe_page, ux->qe_spirit, ux->quick_arm, ux->press_on, ux->press_kind, ux->fe_name_entry, (uint8_t)(ux->notice_t ? ux->notice_t : 0), ux->armed, ux->had_dialogue, ux->seen_w, ux->seen_s, (uint8_t)ux->seen_i, (uint8_t)(ux->seen_i >> 8), ux->opt_ext, ux->st_sel, (uint8_t)ux->cr_scroll, (uint8_t)(ux->cr_scroll >> 8), ux->quit_armed};
+  for (size_t i = 0; i < sizeof ux->analyzed; i++) { h ^= ux->analyzed[i]; h *= 16777619u; }
   for (int i = 0; i < SOM_UX_OPT_COUNT; i++) { h ^= ux->opt_val[i] + 1u; h *= 16777619u; h ^= (uint8_t)ux->opt_text[i][0]; h *= 16777619u; h ^= (uint8_t)ux->opt_text[i][1]; h *= 16777619u; }
   { const uint8_t *q = (const uint8_t *)ux->st_slot; for (size_t i = 0; i < sizeof ux->st_slot; i++) { h ^= q[i]; h *= 16777619u; } h ^= ux->st_gen; h *= 16777619u; }
   for (size_t i = 0; i < sizeof u; i++) { h ^= u[i]; h *= 16777619u; }
+  h ^= ux->name_hero; h *= 16777619u;
+  for (int i = 0; i < 3; i++) for (int k = 0; k < SOM_UX_LAST_NAME; k++) { h ^= (uint8_t)ux->name_last[i][k]; h *= 16777619u; }
   for (int i = 0; i < SOM_UX_QUICK_N; i++) { h ^= ux->flash_t[i] * 31u + ux->flash_kind[i]; h *= 16777619u; h ^= ux->quick[i].kind; h *= 16777619u; h ^= ux->quick[i].id; h *= 16777619u; }
   h ^= ux->line[0] ^ (uint32_t)ux->log_n << 8 ^ (uint32_t)ux->zone_sum; h *= 16777619u;
+  h ^= ux->fl_x ^ (uint32_t)ux->fl_y << 12 ^ (uint32_t)ux->fl_heading << 22 ^ (uint32_t)ux->trail_n << 27; h *= 16777619u;   /* Flammie map: arrow and trail */
   for (int i = 0; i < 42; i++) { h ^= ux->spell_avail[i]; h *= 16777619u; }
   h ^= (uint32_t)(ux->frame_no >> 3) * 977u * (ux->notice_t ? 1u : 0u);
   return h;
@@ -2527,7 +2579,7 @@ void som_ux_draw(struct som_ux *ux, const struct som_macro *m, uint32_t *px, int
     if (l.info.h >= 11) text_fit(&c, l.info.x + 2, l.info.y + 1, l.info.w - 4, "R3+R1 SAVE  R3+L1 LOAD  R3+R2 NEXT", C_DIM, 0);
   } else if (ux->opt_page) {
     /* the options pages draw only their hit targets */
-    } else switch (ux->mode) {
+    } else switch (ux->fe_name_entry ? SOM_UX_FRONTEND : ux->mode) {
   case SOM_UX_BOOT:
     draw_title_block(&c, l.info, "SECRET OF MANA", "COMPANION SCREEN");
     text_c(&c, l.info, l.info.y + l.info.h - 22, "PRESS START ON THE GAME OR BELOW", C_DIM, 0);
@@ -2535,7 +2587,9 @@ void som_ux_draw(struct som_ux *ux, const struct som_macro *m, uint32_t *px, int
   case SOM_UX_FRONTEND:
     if (ux->fe_name_entry) {
       win(&c, l.info.x, l.info.y, l.info.w, l.info.h, 0);
-      text_c(&c, l.info, l.info.y + (l.info.h - 11) / 2, "TAP LETTERS TO TYPE THE NAME", C_TXT, 0);
+      int hn = som_ux_name_hero(ux);
+      if (hn > 0) { char t[40]; snprintf(t, sizeof t, "TAP LETTERS: NAME THE %s", hn == 1 ? "GIRL" : "SPRITE"); text_c(&c, l.info, l.info.y + (l.info.h - 11) / 2, t, C_TXT, 0); }
+      else text_c(&c, l.info, l.info.y + (l.info.h - 11) / 2, "TAP LETTERS TO TYPE THE NAME", C_TXT, 0);
     } else {
       draw_title_block(&c, l.info, "GAME SELECT", "UP / DOWN THEN OK");
     }
@@ -2580,9 +2634,10 @@ void som_ux_draw(struct som_ux *ux, const struct som_macro *m, uint32_t *px, int
     text(&c, l.side.x + 6, y, "FLAMMIE", C_YEL, 1); y += 15;
     snprintf(b, sizeof b, "HEADING %s", compass8(bear)); text(&c, l.side.x + 6, y, b, C_TXT, 0); y += 13;
     snprintf(b, sizeof b, "%d DEG", bear); text(&c, l.side.x + 6, y, b, C_DIM, 0); y += 14;
-    if (ux->fl_world_ok) { snprintf(b, sizeof b, "X %d  Y %d", mx, my); text(&c, l.side.x + 6, y, b, C_TXT, 0); }
-    else text(&c, l.side.x + 6, y, "UNMAPPED WORLD", C_YEL, 0);
-    y += 16;
+    const char *zone = som_ux_flammie_zone(ux);
+    if (!ux->fl_world_ok) { text(&c, l.side.x + 6, y, "UNMAPPED WORLD", C_YEL, 0); y += 16; }
+    else if (zone) y += 12 * text_wrap(&c, l.side.x + 6, y, l.side.w - 12, zone, C_TXT, 0, 2) + 4;
+    else { snprintf(b, sizeof b, "X %d  Y %d", mx, my); text(&c, l.side.x + 6, y, b, C_TXT, 0); y += 16; }
     if (l.side.h > 90) {
       text_wrap(&c, l.side.x + 6, y, l.side.w - 12, "PLAY ON THE TOP SCREEN WITH THE PAD. START OPENS THE GLOBE.", C_GREY, 0, 5);
     }
@@ -2616,7 +2671,7 @@ void som_ux_draw(struct som_ux *ux, const struct som_macro *m, uint32_t *px, int
     }
   }
   /* cutscenes, dialogue and warps: no message, the whole bottom window is simply darkened */
-  if (!ux->opt_page && ux->mode == SOM_UX_EVENT)
+  if (!ux->opt_page && ux->mode == SOM_UX_EVENT && !ux->fe_name_entry)
     brect(&c, 0, l.header.h, vw, vh - l.header.h, 0x03061Au, 120);
   ux_mark_drawn(ux, w, h);
 }
@@ -2811,12 +2866,17 @@ int som_ux_touch(struct som_ux *ux, int x, int y, int w, int h, struct som_ux_ac
     const struct hit *t = &l.h[i];
     if (!inr(&t->r, vx, vy)) continue;
     if (ux->quick_arm == 3 && t->kind != HK_QUICK) ux->quick_arm = 0;      /* a long-pressed entry waits for a slot tap only */
+    if (!(t->kind == HK_OPT_NAV && t->a == 6) && ux->quit_armed) { ux->quit_armed = 0; som_ux_notice_clear(ux); }
     switch (t->kind) {
     case HK_PARTY:
       if (ux->mode == SOM_UX_FIELD && t->enabled) {
         if (ux->st.hero[t->a].present && !ux->st.hero[t->a].alive) { som_ux_revive_open(ux, t->a); return 0; }
+        int again = ux->hero == t->a;
         ux->hero = t->a; ux->spirit = 0xFF;
-        if (ux->st.hero[t->a].present && ux->st.hero[t->a].alive && !ux->nav_on && t->a != ux->st.pad_hero) {   /* tap = take control of that hero */
+        if (ux->st.hero[t->a].present && ux->st.hero[t->a].alive && !ux->nav_on && t->a != ux->st.pad_hero) {
+          /* first tap selects (to see that hero's magic or items), a second tap on the selected card takes control */
+          if (!again) { som_ux_notice(ux, SOM_UX_NOTICE_INFO, "TAP AGAIN TO LEAD"); return 0; }
+          if (!strcmp(ux->notice_text, "TAP AGAIN TO LEAD")) som_ux_notice_clear(ux);
           out->kind = SOM_UX_ACT_SWITCH_HERO; out->hero = t->a;
           return 1;
         }
@@ -2855,6 +2915,10 @@ int som_ux_touch(struct som_ux *ux, int x, int y, int w, int h, struct som_ux_ac
     case HK_OPT_NAV:
       if (t->a == 4) { ux->opt_page = SOM_UX_OPT_STATES; ux->opt_from_main = 1; ux->nav_kind = 0; }
       else if (t->a == 5) { ux->opt_page = SOM_UX_OPT_CREDITS; ux->opt_from_main = 1; ux->cr_scroll = 0; ux->nav_kind = 0; }
+      else if (t->a == 6) {                         /* MAIN MENU: the first tap arms, the second quits (the game in progress is lost) */
+        if (!ux->quit_armed) { ux->quit_armed = 1; som_ux_notice(ux, SOM_UX_NOTICE_INFO, "TAP AGAIN TO QUIT"); return 0; }
+        ux->quit_armed = 0; som_ux_notice_clear(ux); out->kind = SOM_UX_ACT_MAIN_MENU; return 1;
+      }
       else if (t->a == 0) ux->opt_page = SOM_UX_OPT_CLOSED;
       else if (t->a == 2) { ux->opt_page = SOM_UX_OPT_QUICK; ux->opt_from_main = 1; if (ux->qe_slot >= SOM_UX_QUICK_N) ux->qe_slot = 0; }
       else ux->opt_page = ux->opt_from_main ? SOM_UX_OPT_MAIN : SOM_UX_OPT_CLOSED;   /* BACK of the editor: previous screen only */
@@ -2973,6 +3037,10 @@ int som_ux_touch(struct som_ux *ux, int x, int y, int w, int h, struct som_ux_ac
       else { out->kind = SOM_UX_ACT_NAME_DELETE; }
       return 1;
     case HK_NEXT: out->kind = SOM_UX_ACT_PAD; out->pad = 1u << SOM_PAD_B; return 1;
+    case HK_NAME_LAST:
+      if (!t->enabled) return 0;
+      out->kind = SOM_UX_ACT_NAME_LAST; out->hero = (uint8_t)som_ux_name_hero(ux);
+      return 1;
     default: return 0;
     }
   }

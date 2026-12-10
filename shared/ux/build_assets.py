@@ -25,7 +25,7 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-DEFAULT_SRC = pathlib.Path(os.environ.get('SOM_GODOT_ASSETS', '/nonexistent/set-SOM_GODOT_ASSETS'))
+DEFAULT_SRC = pathlib.Path(os.environ.get('SOM_GODOT_ASSETS') or pathlib.Path(__file__).resolve().parent.parent / 'assets' / 'ui-src')   # game font sheets, icons and portraits
 DEFAULT_OUT = pathlib.Path(os.path.expanduser('~/.local/state/mana-tree/companion-20261017/assets'))
 
 
@@ -74,7 +74,8 @@ class Packer:
 
 FONT = pathlib.Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'IBMPlexSansCondensed-SemiBold.ttf'   # SIL OFL 1.1
 SCALES = (2, 3, 4, 6, 8)        # device pixels per vp the UI font is rasterised for (scale x text multiplier)
-CAP_VP = 8.5                    # capital height in vp; the line box is 11 vp
+CAP_VP = 7.0                    # capital height in vp; the line box is 11 vp, so lines keep air above and below
+TRACK_VP = 0.35                 # extra space between letters in vp
 
 
 def add_ui_font(pk):
@@ -95,7 +96,7 @@ def add_ui_font(pk):
             xs = 1.0 if face == 0 else 0.8              # face 1: condensed to 80 percent width
             for ch in range(32, 127):
                 rid = 0x4000 + si * 0x200 + face * 0x100 + ch
-                adv = round(f.getlength(chr(ch)) * xs)
+                adv = round(f.getlength(chr(ch)) * xs + TRACK_VP * k)
                 if ch == 32:
                     pk.add(rid, Image.new('RGBA', (1, 1)), 0, 0, adv)
                     continue
@@ -124,10 +125,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', default=str(DEFAULT_SRC))
     ap.add_argument('--out', default=str(DEFAULT_OUT))
+    ap.add_argument('--fonts-only', action='store_true',
+                    help='only the UI font (IBM Plex, SIL OFL): no Square Enix artwork, so the pack can ship in public builds')
     a = ap.parse_args()
     src, out = pathlib.Path(a.src), pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     pk = Packer(2048, 2048)
+    if a.fonts_only:
+        add_ui_font(pk)
+        return write_pack(pk, out, 'IBM Plex Sans Condensed (SIL OFL 1.1) only; may be distributed.', str(FONT))
 
     big = Image.open(src / 'fonts/sprfont_som.png').convert('RGBA')
     bfnt = read_fnt(src / 'fonts/sprfont_som.fnt')
@@ -175,6 +181,10 @@ def main():
         pk.add(0x2010 + h, f.resize((24, 26), Image.LANCZOS))
 
     add_ui_font(pk)
+    return write_pack(pk, out, 'Game font, icons and portraits from shared/assets/ui-src plus IBM Plex.', str(src))
+
+
+def write_pack(pk, out, note, source):
     hh = max(r[2] + r[4] for r in pk.rects)
     pk.img = pk.img.crop((0, 0, pk.w, hh)); pk.h = hh
     blob = bytearray(b'SUXP')
@@ -185,11 +195,9 @@ def main():
     (out / 'som_ui_pack.bin').write_bytes(bytes(blob))
     pk.img.save(out / 'som_ui_pack_atlas.png')
     man = {'file': 'som_ui_pack.bin', 'sha256': hashlib.sha256(blob).hexdigest(), 'bytes': len(blob),
-           'atlas': [pk.w, pk.h], 'rects': len(pk.rects), 'source': str(src),
-           'note': 'Square Enix artwork from the owner project; never commit.'}
+           'atlas': [pk.w, pk.h], 'rects': len(pk.rects), 'source': source, 'note': note}
     (out / 'som_ui_pack.json').write_text(json.dumps(man, indent=1))
     print(json.dumps(man))
-
 
 if __name__ == '__main__':
     sys.exit(main())

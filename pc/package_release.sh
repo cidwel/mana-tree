@@ -66,7 +66,7 @@ cp "$REPO/libsomrando/NOTICE" "$DIR/licenses/libsomrando-NOTICE.txt"
 if [ "$BUNDLE" = 1 ]; then
   if [ "$PLAT" = linux ]; then
     mkdir -p "$DIR/lib"
-    cp -L "$(ldd "$BUILD/$EXE" | awk '/libSDL2-2.0/ {print $3}' | head -1)" "$DIR/lib/"
+    cp -L "$(ldd "$BUILD/$EXE" | awk '/libSDL2-2.0/ {print $3}' | sed -n 1p)" "$DIR/lib/"
   else
     cp "${SDL2_PREFIX:?SDL2_PREFIX is needed to bundle SDL2.dll}/bin/SDL2.dll" "$DIR/"
   fi
@@ -86,7 +86,7 @@ fi
 if [ -n "$CORE" ]; then
   if [ "$PLAT" = windows ]; then cp "$CORE" "$DIR/core/snes9x_widescreen_libretro.dll"; else cp "$CORE" "$DIR/core/snes9x_widescreen_libretro.so"; fi
 fi
-cat > "$DIR/core/README.txt" <<'EOF'
+[ -z "$CORE" ] && cat > "$DIR/core/README.txt" <<'EOF'
 The emulator core is not part of this folder.  som-pc runs Secret of Mana on the Snes9x widescreen libretro core of this project
 (Snes9x 1.63 plus shared/widescreen/ws_snes9x.patch).  Snes9x is licensed for non-commercial use only and may not be
 redistributed commercially, so build it yourself (needs git, g++, make):

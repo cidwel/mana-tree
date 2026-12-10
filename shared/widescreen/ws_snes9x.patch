@@ -1,5 +1,5 @@
 diff --git a/gfx.cpp b/gfx.cpp
-index 375414a2..be5be4cc 100644
+index 375414a..c21663f 100644
 --- a/gfx.cpp
 +++ b/gfx.cpp
 @@ -1,3 +1,4 @@
@@ -7,7 +7,7 @@ index 375414a2..be5be4cc 100644
  /*****************************************************************************\
       Snes9x - Portable Super Nintendo Entertainment System (TM) emulator.
                  This file is licensed under the Snes9x License.
-@@ -438,8 +439,441 @@ static inline void RenderScreen (bool8 sub)
+@@ -438,8 +439,647 @@ static inline void RenderScreen (bool8 sub)
  	DrawBackdrop();
  }
  
@@ -106,15 +106,29 @@ index 375414a2..be5be4cc 100644
 +		}
 +		/* Tilemap cell (r, c) shows world cell (bx, by): the 33 x 29 cells in view run from (bxl, byt) on and the rest of the
 +		 * 64 x 32 map continues them (16 columns before, 15 after the view, 3 rows below it), whatever the camera says. */
-+		auto cell = [&](int ck, int rk, int r, int c) -> int {   /* -1 = outside the map */
++		/* Left and right of the map the game has nothing to show (the stock view never gets there): the side passes mirror the map at its
++		 * edge instead (tiles flipped), so a scene that fills the view keeps going instead of ending in a band of backdrop colour. */
++		int mapcw = mapw < 2048 ? (mapw + 7) >> 3 : 256, mapch = maph < 2048 ? (maph + 7) >> 3 : 256;
++		/* Some scenes loop the map (the Mana Fortress of the opening scrolls past forever): the game wraps the camera and streams the
++		 * map's other end in beyond the edge.  wrap bit 0 / 1 = the layer wraps horizontally / vertically, found by scoring below. */
++		int wrap = 0;
++		auto cell = [&](int ck, int rk, int r, int c, bool mirror = false) -> int {   /* -1 = outside the map */
 +			int bxl = (((vc - ck) - (camx >> 3) + 32) & 63) + (camx >> 3) - 32;
 +			int byt = (((vr - rk) - (camy >> 3) + 16) & 31) + (camy >> 3) - 16;
-+			int by = byt + ((r - vr) & 31), bx = bxl + ((c - vc + 16) & 63) - 16, cx = bx >> 1, cy = by >> 1;
++			int by = byt + ((r - vr) & 31), bx = bxl + ((c - vc + 16) & 63) - 16, flip = 0;
++			if ((wrap & 1) && mapcw > 0 && !(mapcw & 1)) bx = ((bx % mapcw) + mapcw) % mapcw;
++			if ((wrap & 2) && mapch > 0 && !(mapch & 1)) by = ((by % mapch) + mapch) % mapch;
++			if (mirror && mapcw > 0 && (bx < 0 || bx >= mapcw) && bx >= -mapcw && bx < 2 * mapcw)
++			{
++				bx = bx < 0 ? -1 - bx : 2 * mapcw - 1 - bx;
++				flip = 0x4000;
++			}
++			int cx = bx >> 1, cy = by >> 1;
 +			if (cx >= 0 && cx < 128 && cy >= 0 && cy < 128 && cx * 16 < mapw && cy * 16 < maph)
 +			{
 +				int id = ids[cy * 128 + cx];
 +				const uint8 *q = wd + 8 * id + (((by & 1) * 2 + (bx & 1)) * 2);
-+				return q[0] | (q[1] << 8);
++				return (q[0] | (q[1] << 8)) ^ flip;
 +			}
 +			return -1;
 +		};
@@ -138,6 +152,20 @@ index 375414a2..be5be4cc 100644
 +		static int k_last[2][2] = { { -1, -1 }, { -1, -1 } };
 +		int ck = colK, rk = rowK;
 +		bad = score(ck, rk, cmp);
++		/* A wrapped axis is taken when it brings at least 4 more lines of the view into the comparison and they match the game's
++		 * tilemap; it then stays while the map is the same and still matches (a single column past the edge proves nothing). */
++		static int wrap_last[2], wrap_map[2];
++		int mapkey = mapw * 4096 + maph + (Memory.RAM[0xDC] << 24);
++		if (wrap_map[L] != mapkey) { wrap_map[L] = mapkey; wrap_last[L] = 0; }
++		for (int w = 1; w <= 2; w++)
++		{
++			uint32 n, b;
++			wrap |= w;
++			b = score(ck, rk, n);
++			if (b * 50 <= n && (n >= cmp + 96 || ((wrap_last[L] & w) && n >= cmp))) { bad = b; cmp = n; }
++			else wrap &= ~w;
++		}
++		wrap_last[L] = wrap;
 +		if (cmp && bad * 50 <= cmp)
 +		{
 +			k_last[L][0] = ck; k_last[L][1] = rk;
@@ -177,7 +205,7 @@ index 375414a2..be5be4cc 100644
 +			for (int r = 0; r < 32; r++)
 +				for (int c = 0; c < 64; c++)
 +				{
-+					int o = (c >= 32 ? 0x400 : 0) + r * 32 + (c & 31), w = cell(ck, rk, r, c);
++					int o = (c >= 32 ? 0x400 : 0) + r * 32 + (c & 31), w = cell(ck, rk, r, c, true);
 +					/* outside the map: the picture in view keeps the game's own cell (the centre shows it too), the rest is blank */
 +					if (w < 0) w = (((c - vc) & 63) < 33 && ((r - vr) & 31) < 29) ? (base[o * 2] | (base[o * 2 + 1] << 8)) : blank;
 +					nw[o] = w;
@@ -259,6 +287,147 @@ index 375414a2..be5be4cc 100644
 +	if (last_fid != som_ws_fid) { consec = (last_fid + 1 == som_ws_fid) ? consec + 1 : 1; last_fid = som_ws_fid; }
 +	return consec <= 6;
 +}
++/* Mode 1 sky above a Mode 7 floor (Flammie): the cloud layers are 512 px tilemaps that the game streams as the heading turns, so the
++ * columns beyond the view hold whatever was streamed there last.  The game streams them from two ROM tables of whole-turn panoramas: one
++ * column of 16 tile bytes (the low byte of rows 0..15; the high bytes are set once per row) per 8 px, 224 columns for BG1 at C6:5700 and
++ * 160 for BG2 at C6:4A00 (a full turn moves BG1 by 1792 px and BG2 by 1280 px: parallax), by DMA from $00:88B7 / $00:88CE in the free
++ * flights and the opening flight alike.  The side columns are drawn from those tables: rows 0..15 take the table's byte for their place on
++ * the panorama, exactly what the game would stream there, and the rows below keep the game's own cells (they are never streamed).  The
++ * place of the view's first column is found by matching the view with the table, then followed with the layer's scroll and checked
++ * against the view every frame.  When a table does not match (another ROM), the sides fall back to the cells seen in the view at their
++ * place on the panorama, and to the row's most common cell (empty sky in a cloud row) where none was seen. */
++#define SOM_SKY_COLS 1024
++static uint16 som_sky_pan[2][32][SOM_SKY_COLS];
++static uint8 som_sky_have[2][32][SOM_SKY_COLS];
++static unsigned som_sky_last_fid = 0;
++static const int som_sky_s[2] = { 7, 5 };
++static const uint32 som_sky_tab[2] = { 0xc65700, 0xc64a00 };
++static int som_sky_x[2], som_sky_pH[2], som_sky_ok = 0;   /* panorama x of the screen's left edge, last scroll */
++static int som_sky_s0[2] = { -1, -1 }, som_sky_s0kc[2];   /* table column of the view's column 0 (-1: no match), at panorama column */
++static unsigned som_sky_s0fid[2];
++static struct { uint8 L, r, c; uint16 w; } som_ws_sky_saved[2 * 32 * 18];
++static int som_ws_sky_n = 0;
++static void som_ws_sky_track (void)
++{
++	if (som_ws_fid - som_sky_last_fid > 30)
++	{
++		memset(som_sky_have, 0, sizeof som_sky_have);   /* a new flight */
++		som_sky_ok = 0;
++		som_sky_s0[0] = som_sky_s0[1] = -1;
++	}
++	som_sky_last_fid = som_ws_fid;
++	for (int L = 0; L < 2; L++)
++	{
++		int H = LineData[GFX.StartY].BG[L].HOffset, P = 256 * som_sky_s[L];
++		int dH = (int16) (H - som_sky_pH[L]);
++		if (som_sky_ok && abs(dH) <= 32 * som_sky_s[L])
++			som_sky_x[L] = (((som_sky_x[L] + dH) % P) + P) % P;
++		else
++		{
++			memset(som_sky_have[L], 0, sizeof som_sky_have[L]);
++			som_sky_x[L] = ((H % P) + P) % P;
++			som_sky_s0[L] = -1;
++		}
++		som_sky_pH[L] = H;
++	}
++	som_sky_ok = 1;
++}
++static const uint8 *som_sky_table (int L)   /* the ROM table of layer L, or NULL */
++{
++	uint32 a = som_sky_tab[L];
++	uint8 *p = Memory.Map[(a & 0xffffff) >> MEMMAP_SHIFT];
++	if (p < (uint8 *) CMemory::MAP_LAST || (a & 0xffff) + 16 * 32 * som_sky_s[L] > 0x10000) return NULL;
++	return p + (a & 0xffff);
++}
++/* 1 when table column s0 + i holds the low bytes of tilemap column hc + i for the view's inner columns (the outer two may be streamed late) */
++static int som_sky_match (const uint8 *tab, int n, const uint8 *base, int hc, int last, int s0)
++{
++	for (int i = 2; i < last; i++)
++	{
++		int tc = (hc + i) & 63, col = (s0 + i) % n;
++		for (int r = 0; r < 16; r++)
++			if (base[((tc >= 32 ? 0x400 : 0) + r * 32 + (tc & 31)) * 2] != tab[16 * col + r]) return 0;
++	}
++	return 1;
++}
++static int som_ws_sky_fill (void)   /* 0: a sky layer in view is not a 512 x 256 tilemap (nothing rewritten) */
++{
++	som_ws_sky_n = 0;
++	if (GFX.StartY == 0 || som_ws_fid != som_sky_last_fid) som_ws_sky_track();
++	int tm = Memory.FillRAM[0x212c] | Memory.FillRAM[0x212d];
++	for (int L = 0; L < 2; L++)
++		if ((tm & (1 << L)) && (PPU.BG[L].SCSize != 1 || PPU.BG[L].SCBase > 0x7c00))
++			return 0;
++	for (int L = 0; L < 2; L++)
++	{
++		if (PPU.BG[L].SCSize != 1 || PPU.BG[L].SCBase > 0x7c00)
++			continue;
++		uint8 *base = Memory.VRAM + PPU.BG[L].SCBase * 2;
++		int H = LineData[GFX.StartY].BG[L].HOffset, hc = (H & 1023) >> 3, v = LineData[GFX.StartY].BG[L].VOffset;
++		int last = (H & 7) ? 32 : 31;   /* the last column the view shows */
++		int pc = 32 * som_sky_s[L], kc = som_sky_x[L] >> 3;   /* panorama columns, panorama column of view column 0 */
++		const uint8 *tab = som_sky_table(L);
++		if (tab && som_sky_s0fid[L] != som_ws_fid)   /* once a frame: where the view sits in the table */
++		{
++			som_sky_s0fid[L] = som_ws_fid;
++			int pred = som_sky_s0[L] < 0 ? -1 : ((som_sky_s0[L] + kc - som_sky_s0kc[L]) % pc + pc) % pc, s0 = -1;
++			if (pred >= 0 && som_sky_match(tab, pc, base, hc, last, pred)) s0 = pred;
++			else
++				for (int k = 0, bestd = pc; k < pc; k++)
++					if (som_sky_match(tab, pc, base, hc, last, k))
++					{
++						int d = pred < 0 ? 0 : abs(k - pred) < pc - abs(k - pred) ? abs(k - pred) : pc - abs(k - pred);
++						if (d < bestd) bestd = d, s0 = k;
++					}
++			som_sky_s0[L] = s0; som_sky_s0kc[L] = kc;
++		}
++		int s0 = tab ? som_sky_s0[L] : -1;
++		uint8 rows[32] = { 0 };
++		for (uint32 y = GFX.StartY; y <= GFX.EndY && y < 240; y++) rows[((v + y) >> 3) & 31] = 1;
++		for (int r = 0; r < 32; r++)
++		{
++			if (!rows[r]) continue;
++			uint16 seen[33]; int ns = 0;
++			for (int i = 1; i <= last; i++)
++			{
++				int tc = (hc + i) & 63, o = (tc >= 32 ? 0x400 : 0) + r * 32 + (tc & 31), k = (kc + i) % pc;
++				som_sky_pan[L][r][k] = seen[ns++] = base[o * 2] | (base[o * 2 + 1] << 8);
++				som_sky_have[L][r][k] = 1;
++			}
++			if (s0 >= 0 && r >= 16) continue;   /* rows the game never streams: its own cells are right */
++			int fill = 0, best = 0;
++			if (s0 < 0)
++				for (int i = 0; i < ns; i++)
++				{
++					int n = 0;
++					for (int j = 0; j < ns; j++) n += seen[j] == seen[i];
++					if (n > best) best = n, fill = seen[i];
++				}
++			for (int i = -8; i <= 41; i++)
++			{
++				if (i == 0) i = last + 1;
++				int tc = (hc + i) & 63, o = (tc >= 32 ? 0x400 : 0) + r * 32 + (tc & 31), k = ((kc + i) % pc + pc) % pc;
++				int raw = base[o * 2] | (base[o * 2 + 1] << 8), w;
++				if (s0 >= 0) w = (raw & 0xff00) | tab[16 * (((s0 + i) % pc + pc) % pc) + r];
++				else w = som_sky_have[L][r][k] ? som_sky_pan[L][r][k] : fill;
++				som_ws_sky_saved[som_ws_sky_n].L = L; som_ws_sky_saved[som_ws_sky_n].r = r; som_ws_sky_saved[som_ws_sky_n].c = tc;
++				som_ws_sky_saved[som_ws_sky_n++].w = raw;
++				base[o * 2] = w & 0xff; base[o * 2 + 1] = w >> 8;
++			}
++		}
++	}
++	return 1;
++}
++static void som_ws_sky_restore (void)
++{
++	for (int k = som_ws_sky_n - 1; k >= 0; k--)
++	{
++		uint8 *base = Memory.VRAM + PPU.BG[som_ws_sky_saved[k].L].SCBase * 2;
++		int tc = som_ws_sky_saved[k].c, o = (tc >= 32 ? 0x400 : 0) + som_ws_sky_saved[k].r * 32 + (tc & 31);
++		base[o * 2] = som_ws_sky_saved[k].w & 0xff; base[o * 2 + 1] = som_ws_sky_saved[k].w >> 8;
++	}
++	som_ws_sky_n = 0;
++}
 +static void som_ws_passes (void)
 +{
 +	if (som_dbg < 0) { const char *e = getenv("SOM_WS_DBG"); som_dbg = e ? atoi(e) : 0; }
@@ -268,8 +437,27 @@ index 375414a2..be5be4cc 100644
 +	uint8 forced = Settings.BG_Forced;
 +	for (uint32 y = GFX.StartY; y <= GFX.EndY && y < 240; y++) saved[y] = LineData[y];
 +	for (int i = 0; i < 128; i++) hpos[i] = PPU.OBJ[i].HPos;
-+	if (SOM_WS_M7MIX)
++	som_ws_sky_n = 0;
++	if (SOM_WS_M7MIX && !som_ws_sky_fill())
++	{
++		/* Sky that cannot be rebuilt (a sky layer of another tilemap size; not seen in the game's flights): the layers hold black or stale
++		 * cells beyond the view, so the sides mirror the centre (libretro.cpp) instead, from a copy drawn without sprites (the compass
++		 * letters and Flammie are not mirrored).  The copy goes to the left slice, which these rows do not use otherwise. */
 +		for (uint32 y = GFX.StartY; y <= GFX.EndY && y < 240; y++) som_ws_skyfix[y] = 1;
++		som_ws_batch_flags();
++		som_ws_stat[2]++;
++		Settings.BG_Forced = forced | 16;
++		if (PPU.BGMode == 5 || PPU.BGMode == 6 || IPPU.PseudoHires ||
++			((Memory.FillRAM[0x2130] & 0x30) != 0x30 && (Memory.FillRAM[0x2130] & 2) && (Memory.FillRAM[0x2131] & 0x3f) && (Memory.FillRAM[0x212d] & 0x1f)))
++			RenderScreen(TRUE);
++		RenderScreen(FALSE);
++		som_ws_copy(0);
++		memset(GFX.ZBuffer + GFX.StartY * GFX.PPL, 0, (GFX.EndY - GFX.StartY + 1) * GFX.PPL);
++		memset(GFX.SubZBuffer + GFX.StartY * GFX.PPL, 0, (GFX.EndY - GFX.StartY + 1) * GFX.PPL);
++		Settings.BG_Forced = forced;
++		som_vram_fixed[0] = som_vram_fixed[1] = 0;
++		return;
++	}
 +	if (som_ws_fix && PPU.BGMode != 7 && !SOM_WS_M7MIX) som_ws_tilemaps(true); else som_vram_fixed[0] = som_vram_fixed[1] = 0;
 +	som_ws_batch_flags();
 +	if (!som_ws_batch_show || som_ws_batch_partial)
@@ -281,6 +469,7 @@ index 375414a2..be5be4cc 100644
 +		{
 +			som_ws_stat[1]++;
 +			som_ws_tilemaps_restore();
++			som_ws_sky_restore();
 +			if (!hold)
 +			{
 +				som_ws_black(0);
@@ -305,6 +494,7 @@ index 375414a2..be5be4cc 100644
 +	bool8 wuse = !(som_dbg & 64);
 +	for (int dir = -1; dir <= 1; dir += 2)
 +	{
++		int bg3_side = som_ws_bg3;
 +		if (wuse)
 +		{
 +			/* a window that touches the screen edge on this side keeps going over the whole side column; one that closes before the edge does not
@@ -313,6 +503,21 @@ index 375414a2..be5be4cc 100644
 +			PPU.Window1Left = w1 ? 0 : 1; PPU.Window1Right = w1 ? 255 : 0;
 +			PPU.Window2Left = w2 ? 0 : 1; PPU.Window2Right = w2 ? 255 : 0;
 +			S9xComputeClipWindows();
++			/* A band where the window hides every main-screen BG1/BG2 cell on this side (the log bridge of the opening: BG1/BG2 are masked
++			 * over the full width and the log is a BG3 strip) shows only BG3 there, so BG3 is drawn in this side pass too: its 256 px
++			 * tilemap wraps, so the strip carries on instead of leaving a black band. */
++			int tm = Memory.FillRAM[0x212c], tmw = Memory.FillRAM[0x212e], any = 0, hidden = 1;
++			for (int L = 0; L < 2; L++)
++			{
++				if (!(tm & (1 << L))) continue;
++				int sel = Memory.FillRAM[0x2123] >> (L * 4);
++				bool in1 = (sel & 2) && (w1 != !!(sel & 1)), in2 = (sel & 8) && (w2 != !!(sel & 4));
++				int logic = (Memory.FillRAM[0x212a] >> (L * 2)) & 3;
++				bool masked = (tmw & (1 << L)) && ((sel & 2) && (sel & 8) ? (logic == 0 ? in1 || in2 : logic == 1 ? in1 && in2 : logic == 2 ? in1 != in2 : in1 == in2) : (in1 || in2));
++				any = 1;
++				if (!masked) hidden = 0;
++			}
++			if (any && hidden && (tm & 4)) bg3_side = 1;
 +		}
 +		for (uint32 y = GFX.StartY; y <= GFX.EndY && y < 240; y++)
 +			for (int b = 0; b < 3; b++)
@@ -323,7 +528,7 @@ index 375414a2..be5be4cc 100644
 +			PPU.OBJ[i].HPos = (int16) (((h + 256) & 511) - 256);
 +		}
 +		som_m7_dx = dir * 256;
-+		Settings.BG_Forced = forced | (som_ws_bg3 ? 0 : 4) | (som_ws_obj ? 0 : 16);
++		Settings.BG_Forced = forced | (bg3_side ? 0 : 4) | (som_ws_obj ? 0 : 16);
 +		if (som_ws_fix && !som_ws_raw)
 +			Settings.BG_Forced |= (som_ws_layer_draw[0] ? 0 : 1) | (som_ws_layer_draw[1] ? 0 : 2);
 +		if (!(som_dbg & 2)) SetupOBJ();
@@ -343,6 +548,7 @@ index 375414a2..be5be4cc 100644
 +		S9xComputeClipWindows();
 +	}
 +	if (som_ws_fix) som_ws_tilemaps_restore();
++	som_ws_sky_restore();
 +	Settings.BG_Forced = forced;
 +	for (uint32 y = GFX.StartY; y <= GFX.EndY && y < 240; y++) LineData[y] = saved[y];
 +	for (int i = 0; i < 128; i++) PPU.OBJ[i].HPos = hpos[i];
@@ -449,7 +655,7 @@ index 375414a2..be5be4cc 100644
  	if (IPPU.OBJChanged || IPPU.InterlaceOBJ)
  		SetupOBJ();
  
-@@ -491,6 +925,21 @@ void S9xUpdateScreen (void)
+@@ -491,6 +1131,21 @@ void S9xUpdateScreen (void)
  		if ((Memory.FillRAM[0x2130] & 0x30) != 0x30 && (Memory.FillRAM[0x2131] & 0x3f))
  			GFX.FixedColour = BUILD_PIXEL(IPPU.XB[PPU.FixedColourRed], IPPU.XB[PPU.FixedColourGreen], IPPU.XB[PPU.FixedColourBlue]);
  
@@ -471,7 +677,7 @@ index 375414a2..be5be4cc 100644
  		if (PPU.BGMode == 5 || PPU.BGMode == 6 || IPPU.PseudoHires ||
  			((Memory.FillRAM[0x2130] & 0x30) != 0x30 && (Memory.FillRAM[0x2130] & 2) && (Memory.FillRAM[0x2131] & 0x3f) && (Memory.FillRAM[0x212d] & 0x1f)))
  			// If hires (Mode 5/6 or pseudo-hires) or math is to be done
-@@ -498,6 +947,19 @@ void S9xUpdateScreen (void)
+@@ -498,6 +1153,19 @@ void S9xUpdateScreen (void)
  			RenderScreen(TRUE);
  
  		RenderScreen(FALSE);
@@ -491,7 +697,7 @@ index 375414a2..be5be4cc 100644
  	}
  	else
  	{
-@@ -510,8 +972,15 @@ void S9xUpdateScreen (void)
+@@ -510,8 +1178,15 @@ void S9xUpdateScreen (void)
  		for (uint32 l = GFX.StartY; l <= GFX.EndY; l++, GFX.S += GFX.PPL)
  			for (int x = 0; x < IPPU.RenderedScreenWidth; x++)
  				GFX.S[x] = black;
@@ -508,7 +714,7 @@ index 375414a2..be5be4cc 100644
  }
  
 diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
-index 6060767b..b3877c48 100644
+index 6060767..a521870 100644
 --- a/libretro/libretro.cpp
 +++ b/libretro/libretro.cpp
 @@ -155,6 +155,27 @@ enum aspect_mode {
@@ -712,7 +918,7 @@ index 6060767b..b3877c48 100644
      static int burst_phase = 0;
      int overscan_offset = 0;
  
-@@ -2010,6 +2158,88 @@ bool8 S9xDeinitUpdate(int width, int height)
+@@ -2010,6 +2158,100 @@ bool8 S9xDeinitUpdate(int width, int height)
      }
  
  
@@ -748,6 +954,10 @@ index 6060767b..b3877c48 100644
 +        if (ws_active)
 +        {
 +            int ow = 256 + 2 * m, sides = (som_ws_mode == 2);
++            /* The opening's Mana Tree (map 179, camera at x = 8 while it pans down) stands 18 px right of the stock picture's centre;
++             * with the sides drawn the view slides right so the tree is centred on the wide screen. */
++            int shift = (sides && PPU.BGMode != 7 && (Memory.RAM[0xDC] | (Memory.RAM[0xDD] << 8)) == 179 &&
++                         (Memory.RAM[0xA8] | (Memory.RAM[0xA9] << 8)) == 8 && m + 18 <= 256) ? 18 : 0;
 +            for (int r = 0; r < height; r++)
 +            {
 +                int sr = r + overscan_offset;
@@ -765,10 +975,11 @@ index 6060767b..b3877c48 100644
 +                    extern uint8 som_ws_skyfix[];
 +                    if (som_ws_skyfix[sr] && !getenv("SOM_NOSKY"))
 +                    {
-+                        /* Mode 1 sky above a Mode 7 floor: the sky layers are authored for the 256 px picture only (BG2 holds black beyond it, the
-+                         * cloud layer is a few tiles), so wrapping their tilemaps shows black or half clouds.  The sides mirror the centre columns instead:
-+                         * continuous at the seam, no smear, stable from frame to frame. */
-+                        for (int k = 0; k < m; k++) { o[m - 1 - k] = som_ws_buf[sr * 768 + 256 + k]; o[m + 256 + k] = som_ws_buf[sr * 768 + 511 - k]; }
++                        /* Mode 1 sky above a Mode 7 floor whose scroll steps are not known yet (gfx.cpp): the sky layers are authored for the
++                         * 256 px picture only (BG2 holds black beyond it, the cloud layer is a few tiles), so the sides mirror the centre
++                         * columns instead: continuous at the seam, no smear, stable from frame to frame.  The mirrored copy is the sprite-free
++                         * centre that gfx.cpp leaves in the left slice for these rows. */
++                        for (int k = 0; k < m; k++) { o[m - 1 - k] = som_ws_buf[sr * 768 + k]; o[m + 256 + k] = som_ws_buf[sr * 768 + 255 - k]; }
 +                    }
 +                }
 +                else
@@ -777,6 +988,13 @@ index 6060767b..b3877c48 100644
 +                    memset(o + m + 256, 0, m * sizeof(uint16));
 +                }
 +                memcpy(o + m, scr + sr * spitch, 256 * sizeof(uint16));
++                if (shift)
++                {
++                    static uint16 row[768];
++                    memcpy(row, o, ow * sizeof(uint16));
++                    memcpy(row + ow, som_ws_buf + sr * 768 + 512 + m, shift * sizeof(uint16));
++                    memcpy(o, row + shift, ow * sizeof(uint16));
++                }
 +            }
 +            som_ws_frame_reset();
 +            video_cb(ws_out, ow, height, ow * sizeof(uint16));
@@ -801,7 +1019,7 @@ index 6060767b..b3877c48 100644
      if (blargg_filter)
      {
          burst_phase = (burst_phase + 1) % 3;
-@@ -2169,3 +2399,14 @@ void S9xAutoSaveSRAM()
+@@ -2169,3 +2411,14 @@ void S9xAutoSaveSRAM()
  {
      return;
  }
@@ -817,7 +1035,7 @@ index 6060767b..b3877c48 100644
 +extern int som_ws_stat[4];
 +extern "C" const int *retro_som_ws_stat(void) { return som_ws_stat; }
 diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
-index e3b9f2ac..8e22bbc4 100644
+index e3b9f2a..8e22bbc 100644
 --- a/libretro/libretro_core_options.h
 +++ b/libretro/libretro_core_options.h
 @@ -116,6 +116,53 @@ struct retro_core_option_definition option_defs_us[] = {
@@ -875,7 +1093,7 @@ index e3b9f2ac..8e22bbc4 100644
        "snes9x_blargg",
        "Blargg NTSC Filter",
 diff --git a/tileimpl.h b/tileimpl.h
-index 8b062354..007c45b9 100644
+index 8b06235..007c45b 100644
 --- a/tileimpl.h
 +++ b/tileimpl.h
 @@ -14,6 +14,7 @@

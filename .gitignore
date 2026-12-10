@@ -33,7 +33,6 @@ __pycache__/
 *.ppm
 som_ui_pack.bin
 som_enemy_sprites.bin
-som_bg.jpg
 # local state and scratch
 .local/
 userdata/
